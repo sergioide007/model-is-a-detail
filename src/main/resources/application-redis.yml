@@ -1,0 +1,13 @@
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+storage:
+  idempotency: redis
+
+management:
+  health:
+    redis:
+      enabled: true

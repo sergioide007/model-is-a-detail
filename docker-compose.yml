@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: bank
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank
+    ports:
+      - "5432:5432"
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: bank
+      MYSQL_USER: bank
+      MYSQL_PASSWORD: bank
+      MYSQL_ROOT_PASSWORD: bank
+    ports:
+      - "3306:3306"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.1
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8180:8180"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+
+  # The application as a pod would run it, against the four stores above and Keycloak:
+  #   ./mvnw -DskipTests package && docker compose --profile app up -d --build
+  # Tokens: ISSUER=keycloak demo/live.sh token rosa. Probes and metrics on :8081.
+  app:
+    profiles: ["app"]
+    build: .
+    image: model-is-a-detail:1.0.0-SNAPSHOT
+    depends_on: [postgres, redis, mongo, keycloak]
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 2
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres,redis,mongo,keycloak,json-logs,kubernetes
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/bank
+      SPRING_DATA_REDIS_HOST: redis
+      STORAGE_MONGO_URI: mongodb://mongo:27017
+      SECURITY_ISSUER: http://localhost:8180/realms/bank
+      SECURITY_JWK_SET_URI: http://keycloak:8180/realms/bank/protocol/openid-connect/certs
+      LLM_CHAIN: ${LLM_CHAIN:-fake}
+      DEPLOY_ENVIRONMENT: compose
+    ports:
+      - "8080:8080"
+      - "8081:8081"

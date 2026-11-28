@@ -1,0 +1,118 @@
+{
+  "realm": "bank",
+  "enabled": true,
+  "displayName": "Screened transfers (demo realm)",
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 900,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "permanentLockout": false,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "passwordPolicy": "length(12) and notUsername",
+  "roles": {
+    "realm": [
+      { "name": "customer", "description": "Requests transfers from accounts they own" },
+      { "name": "compliance_analyst", "description": "Reads screenings and releases or rejects held transfers" },
+      { "name": "operations", "description": "Runs settlement and reads model spend" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "bank-cli",
+      "name": "Demo terminal and Postman",
+      "description": "Public client. Authorization Code + PKCE for people; the password grant is enabled ONLY in this demo realm so scripts can get tokens.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "redirectUris": ["http://localhost:8080/*"],
+      "webOrigins": ["http://localhost:8080"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "access.token.lifespan": "300"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience screened-transfers-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "screened-transfers-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "settlement-job",
+      "name": "Settlement CronJob",
+      "description": "Confidential client for the CronJob that calls POST /settlements once per cluster. Client credentials only. This secret belongs to the demo realm; in a cluster it comes from a Secret.",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "demo-secret-settlement-job",
+      "attributes": { "access.token.lifespan": "300" },
+      "protocolMappers": [
+        {
+          "name": "audience screened-transfers-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "screened-transfers-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-settlement-job", "enabled": true,
+      "serviceAccountClientId": "settlement-job",
+      "realmRoles": ["operations"]
+    },
+    {
+      "username": "rosa", "enabled": true, "emailVerified": true,
+      "firstName": "Rosa", "lastName": "Quispe", "email": "rosa@bank.example",
+      "credentials": [{ "type": "password", "value": "demo-password-rosa", "temporary": false }],
+      "realmRoles": ["customer"]
+    },
+    {
+      "username": "tornillo", "enabled": true, "emailVerified": true,
+      "firstName": "Ferreteria", "lastName": "El Tornillo", "email": "tornillo@bank.example",
+      "credentials": [{ "type": "password", "value": "demo-password-tornillo", "temporary": false }],
+      "realmRoles": ["customer"]
+    },
+    {
+      "username": "luis", "enabled": true, "emailVerified": true,
+      "firstName": "Luis", "lastName": "Mamani", "email": "luis@bank.example",
+      "credentials": [{ "type": "password", "value": "demo-password-luis", "temporary": false }],
+      "realmRoles": ["customer"]
+    },
+    {
+      "username": "ana.torres", "enabled": true, "emailVerified": true,
+      "firstName": "Ana", "lastName": "Torres", "email": "ana.torres@bank.example",
+      "credentials": [{ "type": "password", "value": "demo-password-ana.torres", "temporary": false }],
+      "realmRoles": ["compliance_analyst"]
+    },
+    {
+      "username": "ops", "enabled": true, "emailVerified": true,
+      "firstName": "Operaciones", "lastName": "Batch", "email": "ops@bank.example",
+      "credentials": [{ "type": "password", "value": "demo-password-ops", "temporary": false }],
+      "realmRoles": ["operations"]
+    }
+  ]
+}

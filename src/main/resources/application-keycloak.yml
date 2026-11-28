@@ -1,0 +1,3 @@
+security:
+  issuer: http://localhost:8180/realms/bank
+  jwk-set-uri: http://localhost:8180/realms/bank/protocol/openid-connect/certs

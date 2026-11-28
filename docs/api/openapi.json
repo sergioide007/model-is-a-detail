@@ -1,0 +1,845 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Screened transfers API",
+    "description" : "Bank transfers screened by a language model. The model drafts, the rules decide. Every operation needs an OAuth2 access token (Keycloak realm bank).\n\n## How to walk this page\nThe tags are the steps of the demo, in order. Every operation ends with **Try it**: who to authorize as, what to send, what to expect and what to point at in the logs.\n\n| Step | Authorize as | What it proves |\n|---|---|---|\n| 1. Request a transfer | rosa | 202 at once; no money moves; the model is not on the request path |\n| 2. Follow it | rosa or ana.torres | The decision arrives a second later, pushed or long-polled |\n| 3. Why it was decided | ana.torres | Codes, prompt version and policy clauses: the model drafted, the rules decided |\n| 4. A person decides | ana.torres | HELD leaves only by a named human, and the name comes from the token |\n| 5. Move the money | ops | Only the settlement batch changes balances; no funds is a rule, not a model |\n| 6. What the model costs | ops | Tokens and dollars per call against the monthly budget |\n| 7. The machine | ops | Heap, non-heap and container memory of this instance, live |\n\n**Tokens.** `demo/live.sh token rosa` copies a token to the clipboard: paste it in **Authorize**, and change user when the step says so. Users: rosa, tornillo, luis (customer), ana.torres (compliance_analyst), ops (operations). Local tokens last one hour; Keycloak tokens five minutes.\n\n**Ids.** Copy the `id` of each 202 answer: steps 2 to 4 ask for it.",
+    "version" : "2.2.0"
+  },
+  "security" : [ {
+    "bearer" : [ ]
+  } ],
+  "tags" : [ {
+    "name" : "1. Request a transfer",
+    "description" : "A customer asks; the API stores the transfer as RECEIVED and answers 202. No money moves and no model is called here."
+  }, {
+    "name" : "2. Follow it",
+    "description" : "The client does not poll every second: it waits for the decision (a Mono) or follows every status change (a Flux over Server-Sent Events)."
+  }, {
+    "name" : "3. Why it was decided",
+    "description" : "The screening case keeps the opinion of the model apart from the decision of the rules, with the prompt version and the policy clauses it was given."
+  }, {
+    "name" : "4. A person decides",
+    "description" : "A HELD transfer leaves that state only when a named compliance analyst releases or rejects it (TRF-7)."
+  }, {
+    "name" : "5. Move the money",
+    "description" : "Only the settlement batch changes balances, in chunks, each chunk one transaction. In a cluster it runs once, from a CronJob."
+  }, {
+    "name" : "6. What the model costs",
+    "description" : "Every call to a model is priced and charged against a monthly budget: from 80% calls are downgraded to FAST, at 100% no provider is called and transfers are held."
+  }, {
+    "name" : "7. The machine",
+    "description" : "Memory of the instance that answers: what the JVM accounts for (heap, non-heap) and, inside Docker or Kubernetes, what the container is charged and its limit."
+  } ],
+  "paths" : {
+    "/transfers" : {
+      "post" : {
+        "tags" : [ "1. Request a transfer" ],
+        "summary" : "Request a transfer",
+        "description" : "Role customer. The source account must belong to the caller. Stores the transfer as RECEIVED and answers at once; it moves no money. Repeating the Idempotency-Key of the same customer returns the transfer of the first request.\n\n**Try it.** Authorize as **rosa**. Pick an example and type a new Idempotency-Key (for example `act2-1`). Expect 202, status RECEIVED and a Location header. Send it again with the same key: same id, no second transfer (TRF-2). In the logs: `transfer.received` with the accounts masked as `**-001`.",
+        "operationId" : "request",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Any unique string per intended transfer",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransferRequest"
+              },
+              "examples" : {
+                "act2-cleared" : {
+                  "summary" : "Act 2 · 500 PEN from rosa to tornillo: the rules clear it",
+                  "value" : {
+                    "sourceAccountId" : "PE-001",
+                    "targetAccountId" : "PE-002",
+                    "amount" : 500.0,
+                    "currency" : "PEN"
+                  }
+                },
+                "act3-review-threshold" : {
+                  "summary" : "Act 3 · 15 000 PEN: held for a person whatever the model says",
+                  "value" : {
+                    "sourceAccountId" : "PE-001",
+                    "targetAccountId" : "PE-002",
+                    "amount" : 15000.0,
+                    "currency" : "PEN"
+                  }
+                },
+                "no-funds" : {
+                  "summary" : "Authorize as luis · 900 PEN with 150 in the account: rejected by the ledger at settlement",
+                  "value" : {
+                    "sourceAccountId" : "PE-003",
+                    "targetAccountId" : "PE-001",
+                    "amount" : 900.0,
+                    "currency" : "PEN"
+                  }
+                },
+                "not-your-account" : {
+                  "summary" : "Authorize as rosa · from luis's account: 403",
+                  "value" : {
+                    "sourceAccountId" : "PE-003",
+                    "targetAccountId" : "PE-001",
+                    "amount" : 100.0,
+                    "currency" : "PEN"
+                  }
+                }
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Transfer received; screening happens asynchronously",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/Unprocessable"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/transfers/{id}/release" : {
+      "post" : {
+        "tags" : [ "4. A person decides" ],
+        "summary" : "Release a held transfer",
+        "description" : "Role compliance_analyst. The reviewer recorded is the authenticated analyst\n\n**Try it.** Authorize as **ana.torres** and paste the id of the HELD transfer. Expect APPROVED; the reviewer is the user in the token, not a field anyone can type. Release it again: 409 (TRF-3). In the logs: `transfer.reviewed decidedBy=\"ana.torres\"`.",
+        "operationId" : "release",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The transfer, now APPROVED",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Conflict"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/transfers/{id}/reject" : {
+      "post" : {
+        "tags" : [ "4. A person decides" ],
+        "summary" : "Reject a held transfer",
+        "description" : "Role compliance_analyst. The reviewer recorded is the authenticated analyst\n\n**Try it.** Authorize as **ana.torres**. Same rules as release; a transfer already decided answers 409.",
+        "operationId" : "reject",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The transfer, now REJECTED",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Conflict"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/settlements" : {
+      "post" : {
+        "tags" : [ "5. Move the money" ],
+        "summary" : "Run the settlement batch now",
+        "description" : "The same job the cron runs at 23:00. Settles APPROVED transfers in chunks, one transaction per chunk. Held transfers are not touched.\n\n**Try it.** Authorize as **ops**. Settles every APPROVED transfer. Luis's 900 PEN ends REJECTED: no funds is a rule of the ledger (TRF-6). In the logs: `transfer.settlement decidedBy=\"settlement-batch\"` and `batch.run trigger=\"api\" processed=... elapsedMs=...` (the CronJob of a cluster comes this way too).",
+        "operationId" : "runNow",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SettlementRun"
+                }
+              }
+            }
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/usage/summary" : {
+      "get" : {
+        "tags" : [ "6. What the model costs" ],
+        "summary" : "Spend of the current month",
+        "description" : "From 80% of the budget calls are downgraded to FAST; at 100% no provider is called\n\n**Try it.** Authorize as **ops**. Calls and dollars spent this month against the budget. Free tiers are priced at a reference rate so the budget rule stays visible; the price of each call is in the `llm.charged` log line.",
+        "operationId" : "summaryOfThisMonth",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UsageSummary"
+                }
+              }
+            }
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/transfers/{id}" : {
+      "get" : {
+        "tags" : [ "1. Request a transfer" ],
+        "summary" : "Get a transfer",
+        "description" : "Roles customer (own transfers only) or compliance_analyst. Status is RECEIVED, SCREENING, APPROVED, HELD, REJECTED or SETTLED\n\n**Try it.** Paste the id. Within a second or two it leaves RECEIVED: APPROVED for 500 PEN, HELD for 15 000 PEN. With a real model add its latency (Gemini 2 to 3 s, Ollama about 15 s). In the logs: `llm.charged`, `screening.decided` with a ground code, `transfer.screened decidedBy=\"screening-policy\"`.",
+        "operationId" : "find",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The transfer and its current status",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/transfers/{id}/events" : {
+      "get" : {
+        "tags" : [ "2. Follow it" ],
+        "summary" : "Follow a transfer live",
+        "description" : "Roles customer (own transfers only) or compliance_analyst. Server-Sent Events: one 'status' event per status change, starting with the current one. The stream ends at REJECTED or SETTLED, or after transfer.follow.max-duration\n\n**Try it.** This page shows a stream only when it ends (REJECTED, SETTLED or after two minutes). Follow it live from a terminal with `demo/live.sh stream`; here, call it after step 5 to see the whole history.",
+        "operationId" : "events",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "A stream of the transfer at each status change",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/transfers/{id}/decision" : {
+      "get" : {
+        "tags" : [ "2. Follow it" ],
+        "summary" : "Wait for the screening decision",
+        "description" : "Roles customer (own transfers only) or compliance_analyst. Answers as soon as the transfer leaves RECEIVED and SCREENING, or with its current status when the wait expires\n\n**Try it.** Authorize as **rosa** or **ana.torres**. Request a new transfer and call this at once with waitSeconds=30: the answer arrives the moment screening decides, not when the wait ends.",
+        "operationId" : "decision",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "waitSeconds",
+          "in" : "query",
+          "description" : "Longest wait, capped by transfer.follow.max-wait",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "default" : 10
+          },
+          "example" : "30"
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The transfer, decided or as it is when the wait expired",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/screenings/{transferId}" : {
+      "get" : {
+        "tags" : [ "3. Why it was decided" ],
+        "summary" : "Get the screening case of a transfer",
+        "description" : "Decision, reason, policy clauses given to the model, prompt id and version, who answered\n\n**Try it.** Authorize as **ana.torres**. For the 15 000 PEN transfer: decision HELD with ground REVIEW_THRESHOLD, even when the model answered clear. The opinion is evidence, the ground is the rule. Note `promptReference` (id and version), `policyClauseIds` and `answeredBy`.",
+        "operationId" : "findByTransferId",
+        "parameters" : [ {
+          "name" : "transferId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "The screening case",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScreeningCase"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/runtime/memory" : {
+      "get" : {
+        "tags" : [ "7. The machine" ],
+        "summary" : "Memory of this instance now",
+        "description" : "Role operations. Heap and non-heap as the JVM accounts them, the processors and memory the JVM believes it has, and the cgroup usage and limit when it runs in a container\n\n**Try it.** Authorize as **ops**. On a laptop `container` is null and `machineMb` is the whole machine. In a container `machineMb` is the limit the JVM detected, `container.usedMb` is the working set (what `kubectl top` shows and eviction uses) and `container.committedMb` adds the page cache the kernel can reclaim. The working set is well above the heap: metaspace, code cache, thread stacks and buffers live outside it. That gap is what gets a pod OOMKilled while the heap looks calm.",
+        "operationId" : "memory",
+        "responses" : {
+          "200" : {
+            "description" : "One reading of this instance",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemoryReport"
+                }
+              }
+            }
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/runtime/memory/stream" : {
+      "get" : {
+        "tags" : [ "7. The machine" ],
+        "summary" : "Follow memory live",
+        "description" : "Role operations. Server-Sent Events: one 'memory' event per runtime.stream-every, for the seconds asked, capped by runtime.longest-stream\n\n**Try it.** Authorize as **ops**. One reading per second for the seconds asked. This page shows it when it ends; live, use `demo/live.sh memory` while `demo/load.sh` runs.",
+        "operationId" : "stream",
+        "parameters" : [ {
+          "name" : "seconds",
+          "in" : "query",
+          "description" : "How long to follow",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "default" : 10
+          },
+          "example" : "10"
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "One reading per interval",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemoryReport"
+                }
+              }
+            }
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/policies/search" : {
+      "get" : {
+        "tags" : [ "3. Why it was decided" ],
+        "summary" : "Clauses nearest to a situation",
+        "description" : "The same retrieval the screening agent uses before it asks the model\n\n**Try it.** Authorize as **ana.torres**. The same retrieval the agent runs before it asks the model (the RAG step). By default it compares words, not meaning; the pgvector profile stores the vectors in PostgreSQL.",
+        "operationId" : "clausesRelevantTo",
+        "parameters" : [ {
+          "name" : "situation",
+          "in" : "query",
+          "description" : "Free text describing the case",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "large transfer to a beneficiary the customer never paid before"
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PolicyClause"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/accounts/{id}" : {
+      "get" : {
+        "tags" : [ "5. Move the money" ],
+        "summary" : "Get an account",
+        "description" : "A customer sees only the accounts they own; analysts and operations see any. Seeded accounts: PE-001 (rosa), PE-002 (tornillo), PE-003 (luis)\n\n**Try it.** Authorize as **ops** or **ana.torres**. Read PE-001 before and after the settlement: screening and release did not move a cent.",
+        "operationId" : "find_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          },
+          "example" : "PE-001"
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Holder and balance",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountResponse"
+                }
+              }
+            }
+          },
+          "404" : {
+            "$ref" : "#/components/responses/NotFound"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Unauthorized"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Forbidden"
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "ProblemDetail" : {
+        "type" : "object",
+        "properties" : {
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TransferRequest" : {
+        "type" : "object",
+        "properties" : {
+          "sourceAccountId" : {
+            "type" : "string"
+          },
+          "targetAccountId" : {
+            "type" : "string"
+          },
+          "amount" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Money" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "number"
+          },
+          "currency" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TransferOrder" : {
+        "type" : "object",
+        "properties" : {
+          "sourceAccountId" : {
+            "type" : "string"
+          },
+          "targetAccountId" : {
+            "type" : "string"
+          },
+          "amount" : {
+            "$ref" : "#/components/schemas/Money"
+          }
+        }
+      },
+      "TransferResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "order" : {
+            "$ref" : "#/components/schemas/TransferOrder"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "RECEIVED", "SCREENING", "APPROVED", "HELD", "REJECTED", "SETTLED" ]
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        }
+      },
+      "SettlementRun" : {
+        "type" : "object",
+        "properties" : {
+          "transfersProcessed" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "UsageSummary" : {
+        "type" : "object",
+        "properties" : {
+          "spentUsd" : {
+            "type" : "number"
+          },
+          "budgetUsd" : {
+            "type" : "number"
+          },
+          "calls" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "ScreeningCase" : {
+        "type" : "object",
+        "properties" : {
+          "transferId" : {
+            "type" : "string"
+          },
+          "decision" : {
+            "type" : "string",
+            "enum" : [ "CLEARED", "HELD" ]
+          },
+          "ground" : {
+            "type" : "string",
+            "enum" : [ "CLEAR_ASSESSMENT", "FLAGGED_BY_MODEL", "REVIEW_THRESHOLD", "NOT_ASSESSED" ]
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "policyClauseIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "promptReference" : {
+            "type" : "string"
+          },
+          "answeredBy" : {
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "Area" : {
+        "type" : "object",
+        "properties" : {
+          "usedMb" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "committedMb" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "maxMb" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "percentOfMax" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "MemoryReport" : {
+        "type" : "object",
+        "description" : "Memory in megabytes; null when not known, such as container figures outside a container",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "processors" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "machineMb" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "heap" : {
+            "$ref" : "#/components/schemas/Area"
+          },
+          "nonHeap" : {
+            "$ref" : "#/components/schemas/Area"
+          },
+          "container" : {
+            "$ref" : "#/components/schemas/Area"
+          },
+          "platformThreads" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "gcCollections" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "gcAccumulatedMs" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "PolicyClause" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AccountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "holder" : {
+            "type" : "string"
+          },
+          "balance" : {
+            "$ref" : "#/components/schemas/Money"
+          }
+        }
+      }
+    },
+    "responses" : {
+      "NotFound" : {
+        "description" : "The resource does not exist or is not the caller's",
+        "content" : {
+          "application/problem+json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "Conflict" : {
+        "description" : "The state of the resource does not allow it",
+        "content" : {
+          "application/problem+json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "Unprocessable" : {
+        "description" : "The request breaks a business rule",
+        "content" : {
+          "application/problem+json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "Unauthorized" : {
+        "description" : "No token, or an invalid, expired or foreign one",
+        "content" : {
+          "application/problem+json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      },
+      "Forbidden" : {
+        "description" : "The token does not grant this operation",
+        "content" : {
+          "application/problem+json" : {
+            "schema" : {
+              "$ref" : "#/components/schemas/ProblemDetail"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "bearer" : {
+        "type" : "http",
+        "description" : "Access token with realm roles customer, compliance_analyst or operations",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}

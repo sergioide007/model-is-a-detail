@@ -1,0 +1,40 @@
+{
+  "version": "2026-11",
+  "clauses": [
+    {
+      "id": "POL-01",
+      "title": "Structuring",
+      "text": "Several transfers sent by the same customer within 24 hours whose amounts stay just below the human review threshold indicate structuring and are suspicious."
+    },
+    {
+      "id": "POL-02",
+      "title": "High value transfers",
+      "text": "A transfer at or above the human review threshold always requires review by a compliance analyst, whatever the assessment says."
+    },
+    {
+      "id": "POL-03",
+      "title": "Usual activity",
+      "text": "A single transfer of a low amount between two identified customers, with no other transfers in the last 24 hours, is consistent with usual activity."
+    },
+    {
+      "id": "POL-04",
+      "title": "Velocity",
+      "text": "More than five transfers sent by the same customer in the last 24 hours is unusual velocity and is suspicious unless the customer is a registered business paying suppliers."
+    },
+    {
+      "id": "POL-05",
+      "title": "Business payments",
+      "text": "Transfers from a registered business (SAC, SA, EIRL) to individuals in round amounts repeated on the same day may be payroll and are usual at the end of the month."
+    },
+    {
+      "id": "POL-06",
+      "title": "Unknown counterpart",
+      "text": "When the target account holder cannot be identified, the transfer is suspicious."
+    },
+    {
+      "id": "POL-07",
+      "title": "Customer data",
+      "text": "Assessments must not include document numbers, addresses or any personal data beyond the names given in the situation."
+    }
+  ]
+}

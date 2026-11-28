@@ -1,0 +1,10 @@
+# A node drain never takes more than one pod at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: model-is-a-detail
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: model-is-a-detail

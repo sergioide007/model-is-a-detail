@@ -1,0 +1,34 @@
+# Taurus scenario: runs locally with `bzt perf/intake-load.yml` and on BlazeMeter as is.
+# Ramp intake to a target throughput and hold it; fail the run when the SLO is broken.
+execution:
+  - executor: jmeter
+    concurrency: ${CONCURRENCY:-200}
+    ramp-up: 2m
+    hold-for: 10m
+    throughput: ${TARGET_RPS:-2000}
+    scenario: intake
+
+scenarios:
+  intake:
+    default-address: ${BASE_URL:-http://localhost:8080}
+    headers:
+      Content-Type: application/json
+    requests:
+      - url: /transfers
+        method: POST
+        label: request-transfer
+        headers:
+          Idempotency-Key: ${__UUID()}
+        body: '{"sourceAccountId":"PE-001","targetAccountId":"PE-002","amount":1.00,"currency":"PEN"}'
+        assert:
+          - contains: ["202"]
+            subject: http-code
+
+reporting:
+  - module: passfail
+    criteria:
+      - p99 of request-transfer>250ms for 30s, stop as failed
+      - fail of request-transfer>0.1% for 30s, stop as failed
+  - module: final-stats
+    summary: true
+    percentiles: true

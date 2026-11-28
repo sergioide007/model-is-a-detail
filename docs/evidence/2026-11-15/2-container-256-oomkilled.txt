@@ -1,0 +1,12 @@
+# docker run --memory=256m --memory-swap=256m --cpus=2 model-is-a-detail:1.0.0-SNAPSHOT, then demo/load.sh 20 64
+# Result recorded on the console at 08:22: after start running=true; after load running=false oomKilled=true exit=137
+# Reading right after start: heap 45/174 MB 26%, non-heap 90 MB, container 221/256 MB 86%
+# Load: 2732 requests, 136.6 req/s, 4768 errors (connections refused once the process died)
+
+## Container log (filtered)
+Picked up JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:InitialRAMPercentage=30 -XX:+ExitOnOutOfMemoryError
+08:22:17.046  INFO         |         c.c.l.TransfersApplication Started TransfersApplication in 7.405 seconds (process running for 7.98) 
+08:22:17.187  INFO         |         runtime.jvm       runtime.started processors="2" machineMb="256" heapMaxMb="174" containerLimitMb="256" javaVersion="25.0.5+8-LTS"
+08:22:28.557  WARN         |         runtime.jvm       runtime.memory_pressure thresholdPercent="90" heapUsedMb="61" heapMaxMb="174" containerUsedMb="251" containerLimitMb="256"
+(last line of the log; no Java OutOfMemoryError: the kernel killed the process)
+08:22:30.950  INFO 0b78b91d|         journal.transfer  transfer.received transferId="b2132154-d646-46f6-a8a7-b4c6585865e9" status="RECEIVED" amount="1" currency="PEN" from="**-001" to="**-002"

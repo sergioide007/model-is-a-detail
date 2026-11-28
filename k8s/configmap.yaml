@@ -1,0 +1,23 @@
+# Everything that changes between environments, and nothing secret. Secrets (database password,
+# provider keys, the settlement client secret) go in the Secret model-is-a-detail-secrets:
+#   kubectl -n bank create secret generic model-is-a-detail-secrets \
+#     --from-literal=SPRING_DATASOURCE_PASSWORD=... --from-literal=GEMINI_API_KEY=... \
+#     --from-literal=NVIDIA_API_KEY=... --from-literal=SETTLEMENT_CLIENT_SECRET=...
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: model-is-a-detail
+data:
+  SPRING_PROFILES_ACTIVE: postgres,redis,mongo,keycloak,json-logs,kubernetes
+  DEPLOY_ENVIRONMENT: production
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres.data.svc.cluster.local:5432/bank
+  SPRING_DATASOURCE_USERNAME: bank
+  SPRING_DATA_REDIS_HOST: redis.data.svc.cluster.local
+  STORAGE_MONGO_URI: mongodb://mongo.data.svc.cluster.local:27017
+  # The issuer is compared character by character with the iss claim: Keycloak must run with a fixed
+  # hostname (KC_HOSTNAME) so that tokens obtained inside and outside the cluster carry the same one.
+  SECURITY_ISSUER: https://login.bank.example/realms/bank
+  SECURITY_JWK_SET_URI: http://keycloak.identity.svc.cluster.local:8080/realms/bank/protocol/openid-connect/certs
+  SETTLEMENT_TOKEN_URL: http://keycloak.identity.svc.cluster.local:8080/realms/bank/protocol/openid-connect/token
+  # Never a fake provider here: when every provider fails, transfers are held (fail closed).
+  LLM_CHAIN: gemini,nvidia

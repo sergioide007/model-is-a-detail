@@ -1,0 +1,10 @@
+Planted usage/domain/LeakedFramework.java (a domain class that imports Spring).
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 3.164 s <<< FAILURE! -- in com.codigosintetico.llmport.ArchitectureTest
+[ERROR] com.codigosintetico.llmport.ArchitectureTest.ARC_1_DOMAIN_KNOWS_ONLY_DOMAIN_AND_THE_JDK -- Time elapsed: 2.842 s <<< FAILURE!
+Architecture Violation [Priority: MEDIUM] - Rule 'classes that reside in a package '..domain..' should only depend on classes that reside in any package ['..domain..', 'java..']' was violated (1 times):
+Field <com.codigosintetico.llmport.usage.domain.LeakedFramework.jdbc> has type <org.springframework.jdbc.core.simple.JdbcClient> in (LeakedFramework.java:0)
+[ERROR]   ArchitectureTest.ARC_1_DOMAIN_KNOWS_ONLY_DOMAIN_AND_THE_JDK Architecture Violation [Priority: MEDIUM] - Rule 'classes that reside in a package '..domain..' should only depend on classes that reside in any packa
+Field <com.codigosintetico.llmport.usage.domain.LeakedFramework.jdbc> has type <org.springframework.jdbc.core.simple.JdbcClient> in (LeakedFramework.java:0)
+[ERROR] Tests run: 9, Failures: 1, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+Removed. git status must be clean again.

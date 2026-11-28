@@ -1,0 +1,3 @@
+security:
+  issuer: urn:model-is-a-detail:dev-issuer
+  public-key-location: file:target/dev-issuer/public.pem

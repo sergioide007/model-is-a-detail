@@ -1,0 +1,193 @@
+spring:
+  application:
+    name: model-is-a-detail
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    async:
+      request-timeout: 3m
+  datasource:
+    url: jdbc:h2:mem:bank;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+# Each client following a transfer (SSE) holds one connection; Tomcat's default cap is 8192.
+server:
+  tomcat:
+    max-connections: 20000
+    accept-count: 1000
+
+# Swagger UI is the stage catalogue: tags are the steps of the demo (openapi/walkthrough.json), in order.
+springdoc:
+  swagger-ui:
+    tags-sorter: alpha
+    operations-sorter: alpha
+    doc-expansion: list
+    try-it-out-enabled: true
+    persist-authorization: true
+    display-request-duration: true
+    default-models-expand-depth: -1
+
+# Health is public so an orchestrator can probe it; the other endpoints need the operations role.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: false
+
+# Live memory of this instance (GET /runtime/memory). The watch warns before a container runs out.
+runtime:
+  stream-every: 1s
+  longest-stream: 2m
+  watch-every: 10s
+  pressure-threshold: 0.9
+
+# The only place where vendors and model ids are named.
+llm:
+  chain: ${LLM_CHAIN:fake}
+  timeout: 45s
+  providers:
+    nvidia:
+      type: openai-compatible
+      base-url: https://integrate.api.nvidia.com/v1
+      api-key: ${NVIDIA_API_KEY:${NVIDEA_API_KEY:}}
+      models:
+        fast: meta/llama-3.2-90b-vision-instruct
+        balanced: meta/llama-3.2-90b-vision-instruct
+        quality: meta/llama-3.2-90b-vision-instruct
+    gemini:
+      type: gemini
+      base-url: https://generativelanguage.googleapis.com/v1beta
+      api-key: ${GEMINI_API_KEY:}
+      models:
+        fast: gemini-3.5-flash-lite
+        balanced: gemini-3.5-flash
+        quality: gemini-3.1-pro-preview
+    anthropic:
+      type: anthropic
+      base-url: https://api.anthropic.com/v1
+      api-key: ${ANTHROPIC_API_KEY:}
+      models:
+        fast: claude-haiku-5-5
+        balanced: claude-sonnet-5-5
+        quality: claude-opus-5-5
+    ollama:
+      type: openai-compatible
+      base-url: http://localhost:11434/v1
+      api-key: local
+      models:
+        fast: llama3.2:3b
+        balanced: llama3.2:3b
+        quality: llama3.2:3b
+    fake:
+      type: fake
+      scenario: clear
+    fake-suspicious:
+      type: fake
+      scenario: suspicious
+    fake-prose:
+      type: fake
+      scenario: prose
+    fake-down:
+      type: fake
+      scenario: down
+
+usage:
+  monthly-budget-usd: 20
+  # USD per million tokens. Free tiers are priced at a reference rate so the budget rule is visible.
+  prices:
+    nvidia:
+      input-per-million: 0.20
+      output-per-million: 0.60
+    gemini:
+      input-per-million: 0.30
+      output-per-million: 2.50
+    fake:
+      input-per-million: 0.20
+      output-per-million: 0.60
+
+screening:
+  currency: PEN
+  standard-threshold: 1000
+  review-threshold: 10000
+
+policy:
+  clauses-per-question: 3
+  embedding-dimensions: 256
+
+transfer:
+  screening-poll-interval: 1s
+  settlement-cron: "0 0 23 * * *"
+  idempotency-retention: 24h
+  screening:
+    batch-size: 20
+    concurrency: 4
+  settlement:
+    batch-size: 500
+    chunk-size: 50
+  follow:
+    reconcile-every: 15s
+    max-duration: 2m
+    max-wait: 30s
+
+# Every store is a detail chosen here. The defaults need no infrastructure.
+storage:
+  idempotency: memory
+  transfer-feed: memory
+  screening-cases: memory
+  policy-index: memory
+  embedder: hashing
+  mongo:
+    uri: mongodb://localhost:27017
+    database: bank
+
+account:
+  seeds:
+    - id: PE-001
+      holder: Rosa Quispe
+      owner: rosa
+      balance: 25000.00
+      currency: PEN
+    - id: PE-002
+      holder: Ferreteria El Tornillo SAC
+      owner: tornillo
+      balance: 4000.00
+      currency: PEN
+    - id: PE-003
+      holder: Luis Mamani
+      owner: luis
+      balance: 150.00
+      currency: PEN
+
+# Who may call the API. Tokens are validated locally (signature, issuer, audience, expiry): no call to
+# the identity provider per request. Without an issuer the application refuses to start.
+security:
+  issuer: ${SECURITY_ISSUER:}
+  audience: screened-transfers-api
+  principal-claim: preferred_username
+  jwk-set-uri: ${SECURITY_JWK_SET_URI:}
+  public-key-location: ${SECURITY_PUBLIC_KEY_LOCATION:}
+  clock-skew: 30s
+
+# Business facts are logged under journal.*; technical signals under llm.provider, http.access,
+# worker.* and batch.*. Key-value pairs print after the message here and become JSON fields
+# with the json-logs profile.
+logging:
+  pattern:
+    console: "%clr(%d{HH:mm:ss.SSS}){faint} %clr(%5p) %clr(%-8.-8X{requestId}|%-8.-8X{transferId}){faint} %clr(%-17logger{24}){cyan} %m %clr(%kvp){magenta}%n%wEx"

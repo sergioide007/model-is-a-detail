@@ -1,0 +1,10 @@
+logging:
+  structured:
+    format:
+      console: ecs
+    ecs:
+      service:
+        name: model-is-a-detail
+        version: 1.0.0-SNAPSHOT
+        environment: ${DEPLOY_ENVIRONMENT:local}
+        node-name: ${HOSTNAME:${COMPUTERNAME:local}}

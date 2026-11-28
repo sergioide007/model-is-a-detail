@@ -1,0 +1,3 @@
+security:
+  issuer: urn:model-is-a-detail:test-issuer
+  public-key-location: classpath:security/test-only-issuer.pub

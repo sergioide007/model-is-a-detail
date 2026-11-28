@@ -1,0 +1,37 @@
+Security evidence, 2026-11-11T23:31:30-05:00. Identity provider: Keycloak 26.8.1 (realm bank), app started with ISSUER=keycloak demo/run-app.sh fake
+
+== demo/live.sh attack
+1. No token at all
+   HTTP 401
+2. Expired token
+   HTTP 401
+3. rosa edits her token to become analyst
+   HTTP 401
+4. luis sends money from rosa's account
+   HTTP 403
+5. rosa asks for luis's account
+   HTTP 404
+6. rosa tries to run the settlement batch
+   HTTP 403
+Expected: 401, 401, 401, 403, 404, 403. 401 and 403 are logged as security.* in terminal A; the 404 is deliberate: it does not reveal the account exists.
+
+== Log lines of those refusals (terminal A)
+23:30:58.492  WARN 17a33d76|         security          security.unauthenticated method="GET" path="/usage/summary" reason="Full authentication is required to access this resource"
+23:30:58.492  INFO 17a33d76|         http.access       http.request method="GET" path="/usage/summary" status="401" durationMs="1"
+23:31:30.437  WARN bb8d4537|         security          security.unauthenticated method="GET" path="/accounts/PE-001" reason="Full authentication is required to access this resource"
+23:31:30.437  INFO bb8d4537|         http.access       http.request method="GET" path="/accounts/PE-001" status="401" durationMs="0"
+23:31:30.748  WARN cd0a4c7a|         security          security.unauthenticated method="GET" path="/accounts/PE-001" reason="An error occurred while attempting to decode the Jwt: Signed JWT rejected: 
+23:31:30.748  INFO cd0a4c7a|         http.access       http.request method="GET" path="/accounts/PE-001" status="401" durationMs="8"
+23:31:31.030  WARN bba623cb|         security          security.unauthenticated method="GET" path="/usage/summary" reason="An error occurred while attempting to decode the Jwt: Signed JWT rejected: An
+23:31:31.030  INFO bba623cb|         http.access       http.request method="GET" path="/usage/summary" status="401" durationMs="3"
+23:31:31.294  INFO b9244d60|         http.access       http.request method="POST" path="/transfers" status="403" durationMs="2"
+23:31:31.548  INFO f6f10cc8|         http.access       http.request method="GET" path="/accounts/PE-003" status="404" durationMs="1"
+23:31:31.792  WARN df2ce1b7|         security          security.forbidden method="POST" path="/settlements" reason="the roles in the token do not allow this operation"
+23:31:31.792  INFO df2ce1b7|         http.access       http.request method="POST" path="/settlements" status="403" durationMs="0"
+
+== Held transfer released by the analyst in the token
+23:30:17.308  INFO 6a505289|         journal.transfer  transfer.reviewed transferId="31305d21-64ad-4398-8dbe-ede417a79a32" status="APPROVED" amount="15000" currency="PEN" from="**-001" to="**-002" decidedBy="ana.torres"
+
+== Load with a Keycloak access token (demo/load.sh 20 64): 75,444 requests, 3,773 req/s, p50 96 ms, p99 199 ms, non-2xx 0
+== e2e with Keycloak tokens (ISSUER=keycloak demo/e2e.sh): 6 scenarios PASS, 152 assertions, 0 failed
+== e2e with the dev issuer (demo/e2e.sh): 6 scenarios PASS, 152 assertions, 0 failed

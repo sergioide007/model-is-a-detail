@@ -1,0 +1,27 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-create-indexes
+      author: model-is-a-detail
+      changes:
+        - createIndex:
+            indexName: transfers_by_status
+            tableName: transfers
+            columns:
+              - column:
+                  name: status
+              - column:
+                  name: requested_at
+        - createIndex:
+            indexName: llm_calls_by_time
+            tableName: llm_calls
+            columns:
+              - column:
+                  name: called_at
+        - createIndex:
+            indexName: transfers_by_source
+            tableName: transfers
+            columns:
+              - column:
+                  name: source_account_id
+              - column:
+                  name: requested_at

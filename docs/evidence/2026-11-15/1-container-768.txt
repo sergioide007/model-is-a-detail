@@ -1,0 +1,68 @@
+# demo/container.sh 768m 2 fake  (docker run --memory=768m --memory-swap=768m --cpus=2), Docker Desktop 29.9.3, cgroup v2, i7-10850H
+
+## Start: what the JVM detected
+Picked up JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:InitialRAMPercentage=30 -XX:+ExitOnOutOfMemoryError
+08:23:10.004  INFO         |         runtime.jvm       runtime.started processors="2" machineMb="768" heapMaxMb="520" containerLimitMb="768" javaVersion="25.0.5+8-LTS"
+
+## demo/load.sh 20 64 (intake, fake provider, H2, logs at INFO through docker logs)
+Intake load: 20s, 64 connections, http://localhost:8080/transfers
+
+┌─────────┬────────┬────────┬────────┬────────┬───────────┬───────────┬─────────┐
+│ Stat    │ 2.5%   │ 50%    │ 97.5%  │ 99%    │ Avg       │ Stdev     │ Max     │
+├─────────┼────────┼────────┼────────┼────────┼───────────┼───────────┼─────────┤
+│ Latency │ 111 ms │ 178 ms │ 586 ms │ 635 ms │ 216.21 ms │ 154.53 ms │ 5767 ms │
+└─────────┴────────┴────────┴────────┴────────┴───────────┴───────────┴─────────┘
+┌───────────┬─────────┬─────────┬────────┬────────┬────────┬─────────┬─────────┐
+│ Stat      │ 1%      │ 2.5%    │ 50%    │ 97.5%  │ Avg    │ Stdev   │ Min     │
+├───────────┼─────────┼─────────┼────────┼────────┼────────┼─────────┼─────────┤
+│ Req/Sec   │ 79      │ 79      │ 282    │ 379    │ 270.15 │ 89.13   │ 79      │
+├───────────┼─────────┼─────────┼────────┼────────┼────────┼─────────┼─────────┤
+│ Bytes/Sec │ 50.7 kB │ 50.7 kB │ 181 kB │ 243 kB │ 173 kB │ 57.2 kB │ 50.7 kB │
+└───────────┴─────────┴─────────┴────────┴────────┴────────┴─────────┴─────────┘
+
+Req/Bytes counts sampled once per second.
+# of samples: 20
+
+5k requests in 20.07s, 3.47 MB read
+2 errors (0 timeouts)
+{
+  "requests": 5403,
+  "rps": 270.15,
+  "non2xx": 0,
+  "errors": 2,
+  "latencyMs": {
+    "p50": 178,
+    "p90": 390,
+    "p99": 635,
+    "max": 5767
+  }
+}
+After the load
+{"spentUsd":0.00296100,"budgetUsd":20,"calls":45}
+
+## demo/live.sh memory 35 during the load (container = working set: memory.current - inactive_file)
+GET /runtime/memory/stream as ops: one reading per second for 35s (heap used/max, container used/limit)
+08:23:11  heap 88/520 MB 16%        non-heap 90/- MB        container 273/768 MB 35%       threads 21  gc 7/329ms
+08:23:12  heap 90/520 MB 17%        non-heap 91/- MB        container 269/768 MB 35%       threads 21  gc 7/329ms
+08:23:13  heap 90/520 MB 17%        non-heap 91/- MB        container 269/768 MB 35%       threads 20  gc 7/329ms
+08:23:14  heap 90/520 MB 17%        non-heap 91/- MB        container 269/768 MB 35%       threads 20  gc 7/329ms
+08:23:15  heap 90/520 MB 17%        non-heap 92/- MB        container 270/768 MB 35%       threads 20  gc 7/329ms
+08:23:16  heap 53/520 MB 10%        non-heap 95/- MB        container 275/768 MB 35%       threads 21  gc 8/356ms
+08:23:17  heap 74/520 MB 14%        non-heap 97/- MB        container 278/768 MB 36%       threads 21  gc 8/356ms
+08:23:18  heap 96/520 MB 18%        non-heap 100/- MB       container 280/768 MB 36%       threads 21  gc 8/356ms
+08:23:20  heap 93/520 MB 18%        non-heap 103/- MB       container 289/768 MB 37%       threads 21  gc 9/373ms
+08:23:26  heap 93/520 MB 17%        non-heap 109/- MB       container 299/768 MB 39%       threads 21  gc 13/397ms
+08:23:27  heap 78/520 MB 15%        non-heap 110/- MB       container 307/768 MB 40%       threads 21  gc 14/411ms
+08:23:36  heap 80/520 MB 15%        non-heap 111/- MB       container 316/768 MB 41%       threads 21  gc 21/453ms
+08:23:37  heap 84/520 MB 16%        non-heap 111/- MB       container 316/768 MB 41%       threads 21  gc 21/453ms
+08:23:38  heap 87/520 MB 16%        non-heap 112/- MB       container 316/768 MB 41%       threads 21  gc 21/453ms
+08:23:39  heap 91/520 MB 17%        non-heap 112/- MB       container 316/768 MB 41%       threads 21  gc 21/453ms
+08:23:40  heap 94/520 MB 18%        non-heap 112/- MB       container 316/768 MB 41%       threads 21  gc 21/453ms
+08:23:41  heap 98/520 MB 18%        non-heap 112/- MB       container 327/768 MB 42%       threads 21  gc 21/453ms
+08:23:42  heap 102/520 MB 19%       non-heap 112/- MB       container 327/768 MB 42%       threads 21  gc 21/453ms
+08:23:43  heap 105/520 MB 20%       non-heap 112/- MB       container 329/768 MB 42%       threads 21  gc 21/453ms
+08:23:44  heap 47/520 MB 9%         non-heap 112/- MB       container 329/768 MB 42%       threads 21  gc 22/460ms
+08:23:45  heap 50/520 MB 9%         non-heap 112/- MB       container 329/768 MB 42%       threads 21  gc 22/460ms
+
+## After
+oomKilled=false running=true

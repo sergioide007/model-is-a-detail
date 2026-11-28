@@ -1,0 +1,21 @@
+# kubectl apply -k java/k8s
+# The stores (PostgreSQL with pgvector, Redis, MongoDB) and Keycloak are not here: they hold state,
+# and state lives in managed services or operators, not in the Deployment of an application.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bank
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: screened-transfers
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - pod-disruption-budget.yaml
+  - horizontal-pod-autoscaler.yaml
+  - settlement-cronjob.yaml
+images:
+  - name: model-is-a-detail
+    newTag: 1.0.0-SNAPSHOT

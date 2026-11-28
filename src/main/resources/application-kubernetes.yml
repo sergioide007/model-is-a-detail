@@ -1,0 +1,34 @@
+# Several identical pods behind a Service. Combine with the store profiles:
+#   SPRING_PROFILES_ACTIVE=postgres,redis,mongo,keycloak,json-logs,kubernetes
+# Addresses and secrets come from the environment (SPRING_DATASOURCE_URL, SPRING_DATA_REDIS_HOST,
+# STORAGE_MONGO_URI, SECURITY_ISSUER, ...), never from this file.
+
+# A pod that is told to stop finishes the screening it holds before it exits. A pod killed without
+# warning (OOMKilled, node lost) leaves its transfers in SCREENING: see ADR 0015.
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 50s
+  task:
+    scheduling:
+      shutdown:
+        await-termination: true
+        await-termination-period: 50s
+
+# Nothing that a second pod needs may live in one pod's memory.
+storage:
+  idempotency: redis
+  transfer-feed: redis
+  screening-cases: mongo
+
+# The settlement runs once per cluster, from a CronJob that calls POST /settlements.
+transfer:
+  settlement-cron: "-"
+
+# Probes and metrics on a port the Service does not publish.
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

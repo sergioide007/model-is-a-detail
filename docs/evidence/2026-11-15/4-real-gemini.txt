@@ -1,0 +1,9 @@
+# demo/e2e.sh --real gemini (2026-11-15): folders A and B, one real model call
+
+|              assertions |                 44 |                 0 |
+PASS  real-gemini
+
+## The call, from the application log
+16:21:05.169  INFO         |0c3cefaf journal.usage     llm.charged provider="gemini" model="gemini-3.5-flash-lite" tier="FAST" latencyMs="3740" tokensIn="248" tokensOut="49" costUsd="0.0001969"
+16:21:05.219  INFO         |0c3cefaf journal.screening screening.decided transferId="0c3cefaf-f8a2-46b1-adc9-9750feca9b40" decision="CLEARED" ground="CLEAR_ASSESSMENT" tierRequested="FAST" answeredBy="gemini" prompt="transfer-screening@1.0.0" policyClauses="POL-04,POL-03,POL-01"
+16:21:05.230  INFO         |         journal.transfer  transfer.screened transferId="0c3cefaf-f8a2-46b1-adc9-9750feca9b40" status="APPROVED" amount="500" currency="PEN" from="**-001" to="**-002" decidedBy="screening-policy"

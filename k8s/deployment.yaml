@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-is-a-detail
+  labels:
+    app: model-is-a-detail
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: model-is-a-detail
+  template:
+    metadata:
+      labels:
+        app: model-is-a-detail
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      # Longer than the provider timeout (45 s): a pod told to stop finishes the screening it holds.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: model-is-a-detail
+      containers:
+        - name: app
+          image: model-is-a-detail
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: model-is-a-detail
+            - secretRef:
+                name: model-is-a-detail-secrets
+                optional: true
+          # Memory: request equals limit, so the pod is not the first evicted and the JVM sizes its heap
+          # (70% of the limit, see the Dockerfile) against a number that does not move.
+          # Measured: 270 MB working set idle, 330 MB under load; 256 MB was OOMKilled (docs/evidence/2026-11-15).
+          # CPU: a request and no limit, so a busy JVM (JIT, GC) is not throttled.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 768Mi
+            limits:
+              memory: 768Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            periodSeconds: 5
+            failureThreshold: 2
+          # The Service stops sending traffic before Spring starts its graceful shutdown.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,0 +1,23 @@
+./mvnw -B verify   exit=0   2026-11-11T23:33:54-05:00
+[INFO] Tests run: 91, Failures: 0, Errors: 0, Skipped: 0
+   2  ApiContractTest
+   9  ArchitectureTest
+   5  llm.HttpProvidersTest
+   1  llm.infrastructure.ObservedProviderTest
+   4  llm.ProviderSelectionTest
+   7  observability.JournalTest
+   3  ObservabilityHttpTest
+   3  policy.infrastructure.PolicyRetrievalTest
+   3  prompt.PromptTest
+   2  screening.infrastructure.Slf4jScreeningJournalTest
+   9  screening.ScreeningRulesTest
+  14  SecurityHttpTest
+   3  shared.infrastructure.logging.PrivateDataTest
+   1  stores.MongoScreeningCaseRepositoryContainerTest
+   1  stores.PgVectorPolicyIndexContainerTest
+   1  stores.RedisIdempotencyStoreContainerTest
+   9  transfer.application.TransferUseCasesTest
+   5  transfer.domain.TransferTest
+   2  transfer.infrastructure.Slf4jTransferJournalTest
+   3  TransferFlowHttpTest
+   4  usage.BudgetTest

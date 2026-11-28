@@ -1,0 +1,47 @@
+# demo/run-app.sh fake > target/app.log, then demo/rehearse.sh target/app.log (2026-11-15)
+# The 7 Swagger steps in order, same users and examples as on stage; every Try it promise checked.
+
+1. Request a transfer
+  ok   act2-cleared as rosa: 202
+  ok   status RECEIVED
+  ok   Location header
+  ok   same Idempotency-Key, same id (TRF-2)
+  ok   log: transfer.received with masked accounts
+  ok   GET: APPROVED within seconds
+  ok   log: screening.decided with a ground code
+  ok   log: transfer.screened decidedBy screening-policy
+  ok   act3-review-threshold: HELD
+  ok   no-funds as luis: 202
+  ok   not-your-account as rosa: 403
+2. Follow it
+  ok   decision?waitSeconds=30 answers decided
+  ok   and answers when it decides (2958 ms), not after 30 s
+3. Why it was decided
+  ok   15 000 PEN: decision HELD
+  ok   ground REVIEW_THRESHOLD
+  ok   promptReference present
+  ok   policyClauseIds present
+  ok   answeredBy present
+  ok   policies/search as ana.torres: 200
+4. A person decides
+  ok   release HELD as ana.torres: APPROVED
+  ok   reviewer taken from the token
+  ok   release again: 409
+  ok   log: transfer.reviewed decidedBy ana.torres
+5. Move the money
+  ok   settlements as ops: 200
+  ok   PE-001 lost 500 + 15 000 + 50
+  ok   luis's 900 PEN ends REJECTED (TRF-6)
+  ok   log: transfer.settlement decidedBy settlement-batch
+  ok   log: batch.run trigger api with elapsedMs
+  ok   events after settlement: stream ends by itself (1 event)
+6. What the model costs
+  ok   usage/summary: calls counted
+7. The machine
+  ok   runtime/memory as ops: heap used 38 MB
+  ok   outside a container, container is null
+  ok   rosa cannot see the machine: 403
+  ok   stream seconds=3: 3 readings
+  ok   log: runtime.started at boot
+
+passed 35, failed 0

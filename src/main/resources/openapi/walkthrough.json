@@ -1,0 +1,140 @@
+{
+  "introduction": [
+    "",
+    "",
+    "## How to walk this page",
+    "The tags are the steps of the demo, in order. Every operation ends with **Try it**: who to authorize as, what to send, what to expect and what to point at in the logs.",
+    "",
+    "| Step | Authorize as | What it proves |",
+    "|---|---|---|",
+    "| 1. Request a transfer | rosa | 202 at once; no money moves; the model is not on the request path |",
+    "| 2. Follow it | rosa or ana.torres | The decision arrives a second later, pushed or long-polled |",
+    "| 3. Why it was decided | ana.torres | Codes, prompt version and policy clauses: the model drafted, the rules decided |",
+    "| 4. A person decides | ana.torres | HELD leaves only by a named human, and the name comes from the token |",
+    "| 5. Move the money | ops | Only the settlement batch changes balances; no funds is a rule, not a model |",
+    "| 6. What the model costs | ops | Tokens and dollars per call against the monthly budget |",
+    "| 7. The machine | ops | Heap, non-heap and container memory of this instance, live |",
+    "",
+    "**Tokens.** `demo/live.sh token rosa` copies a token to the clipboard: paste it in **Authorize**, and change user when the step says so. Users: rosa, tornillo, luis (customer), ana.torres (compliance_analyst), ops (operations). Local tokens last one hour; Keycloak tokens five minutes.",
+    "",
+    "**Ids.** Copy the `id` of each 202 answer: steps 2 to 4 ask for it."
+  ],
+  "steps": [
+    {
+      "name": "1. Request a transfer",
+      "description": "A customer asks; the API stores the transfer as RECEIVED and answers 202. No money moves and no model is called here.",
+      "operations": [
+        {
+          "route": "POST /transfers",
+          "tryIt": "Authorize as **rosa**. Pick an example and type a new Idempotency-Key (for example `act2-1`). Expect 202, status RECEIVED and a Location header. Send it again with the same key: same id, no second transfer (TRF-2). In the logs: `transfer.received` with the accounts masked as `**-001`.",
+          "examples": {
+            "act2-cleared": {
+              "summary": "Act 2 · 500 PEN from rosa to tornillo: the rules clear it",
+              "value": { "sourceAccountId": "PE-001", "targetAccountId": "PE-002", "amount": 500.00, "currency": "PEN" }
+            },
+            "act3-review-threshold": {
+              "summary": "Act 3 · 15 000 PEN: held for a person whatever the model says",
+              "value": { "sourceAccountId": "PE-001", "targetAccountId": "PE-002", "amount": 15000.00, "currency": "PEN" }
+            },
+            "no-funds": {
+              "summary": "Authorize as luis · 900 PEN with 150 in the account: rejected by the ledger at settlement",
+              "value": { "sourceAccountId": "PE-003", "targetAccountId": "PE-001", "amount": 900.00, "currency": "PEN" }
+            },
+            "not-your-account": {
+              "summary": "Authorize as rosa · from luis's account: 403",
+              "value": { "sourceAccountId": "PE-003", "targetAccountId": "PE-001", "amount": 100.00, "currency": "PEN" }
+            }
+          }
+        },
+        {
+          "route": "GET /transfers/{id}",
+          "tryIt": "Paste the id. Within a second or two it leaves RECEIVED: APPROVED for 500 PEN, HELD for 15 000 PEN. With a real model add its latency (Gemini 2 to 3 s, Ollama about 15 s). In the logs: `llm.charged`, `screening.decided` with a ground code, `transfer.screened decidedBy=\"screening-policy\"`."
+        }
+      ]
+    },
+    {
+      "name": "2. Follow it",
+      "description": "The client does not poll every second: it waits for the decision (a Mono) or follows every status change (a Flux over Server-Sent Events).",
+      "operations": [
+        {
+          "route": "GET /transfers/{id}/decision",
+          "tryIt": "Authorize as **rosa** or **ana.torres**. Request a new transfer and call this at once with waitSeconds=30: the answer arrives the moment screening decides, not when the wait ends.",
+          "parameters": { "waitSeconds": "30" }
+        },
+        {
+          "route": "GET /transfers/{id}/events",
+          "tryIt": "This page shows a stream only when it ends (REJECTED, SETTLED or after two minutes). Follow it live from a terminal with `demo/live.sh stream`; here, call it after step 5 to see the whole history."
+        }
+      ]
+    },
+    {
+      "name": "3. Why it was decided",
+      "description": "The screening case keeps the opinion of the model apart from the decision of the rules, with the prompt version and the policy clauses it was given.",
+      "operations": [
+        {
+          "route": "GET /screenings/{transferId}",
+          "tryIt": "Authorize as **ana.torres**. For the 15 000 PEN transfer: decision HELD with ground REVIEW_THRESHOLD, even when the model answered clear. The opinion is evidence, the ground is the rule. Note `promptReference` (id and version), `policyClauseIds` and `answeredBy`."
+        },
+        {
+          "route": "GET /policies/search",
+          "tryIt": "Authorize as **ana.torres**. The same retrieval the agent runs before it asks the model (the RAG step). By default it compares words, not meaning; the pgvector profile stores the vectors in PostgreSQL.",
+          "parameters": { "situation": "large transfer to a beneficiary the customer never paid before" }
+        }
+      ]
+    },
+    {
+      "name": "4. A person decides",
+      "description": "A HELD transfer leaves that state only when a named compliance analyst releases or rejects it (TRF-7).",
+      "operations": [
+        {
+          "route": "POST /transfers/{id}/release",
+          "tryIt": "Authorize as **ana.torres** and paste the id of the HELD transfer. Expect APPROVED; the reviewer is the user in the token, not a field anyone can type. Release it again: 409 (TRF-3). In the logs: `transfer.reviewed decidedBy=\"ana.torres\"`."
+        },
+        {
+          "route": "POST /transfers/{id}/reject",
+          "tryIt": "Authorize as **ana.torres**. Same rules as release; a transfer already decided answers 409."
+        }
+      ]
+    },
+    {
+      "name": "5. Move the money",
+      "description": "Only the settlement batch changes balances, in chunks, each chunk one transaction. In a cluster it runs once, from a CronJob.",
+      "operations": [
+        {
+          "route": "GET /accounts/{id}",
+          "tryIt": "Authorize as **ops** or **ana.torres**. Read PE-001 before and after the settlement: screening and release did not move a cent.",
+          "parameters": { "id": "PE-001" }
+        },
+        {
+          "route": "POST /settlements",
+          "tryIt": "Authorize as **ops**. Settles every APPROVED transfer. Luis's 900 PEN ends REJECTED: no funds is a rule of the ledger (TRF-6). In the logs: `transfer.settlement decidedBy=\"settlement-batch\"` and `batch.run trigger=\"api\" processed=... elapsedMs=...` (the CronJob of a cluster comes this way too)."
+        }
+      ]
+    },
+    {
+      "name": "6. What the model costs",
+      "description": "Every call to a model is priced and charged against a monthly budget: from 80% calls are downgraded to FAST, at 100% no provider is called and transfers are held.",
+      "operations": [
+        {
+          "route": "GET /usage/summary",
+          "tryIt": "Authorize as **ops**. Calls and dollars spent this month against the budget. Free tiers are priced at a reference rate so the budget rule stays visible; the price of each call is in the `llm.charged` log line."
+        }
+      ]
+    },
+    {
+      "name": "7. The machine",
+      "description": "Memory of the instance that answers: what the JVM accounts for (heap, non-heap) and, inside Docker or Kubernetes, what the container is charged and its limit.",
+      "operations": [
+        {
+          "route": "GET /runtime/memory",
+          "tryIt": "Authorize as **ops**. On a laptop `container` is null and `machineMb` is the whole machine. In a container `machineMb` is the limit the JVM detected, `container.usedMb` is the working set (what `kubectl top` shows and eviction uses) and `container.committedMb` adds the page cache the kernel can reclaim. The working set is well above the heap: metaspace, code cache, thread stacks and buffers live outside it. That gap is what gets a pod OOMKilled while the heap looks calm."
+        },
+        {
+          "route": "GET /runtime/memory/stream",
+          "tryIt": "Authorize as **ops**. One reading per second for the seconds asked. This page shows it when it ends; live, use `demo/live.sh memory` while `demo/load.sh` runs.",
+          "parameters": { "seconds": "10" }
+        }
+      ]
+    }
+  ]
+}

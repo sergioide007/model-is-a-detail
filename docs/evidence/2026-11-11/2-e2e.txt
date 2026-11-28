@@ -1,0 +1,14 @@
+PASS  happy-and-rules
+PASS  provider-down
+PASS  model-flags-it
+PASS  broken-contract
+PASS  budget-spent
+PASS  fallback-chain
+All scenarios passed.
+  |              assertions |               102 |                0 |
+  |              assertions |                 12 |                 0 |
+  |              assertions |                12 |                 0 |
+  |              assertions |                 12 |                 0 |
+  |              assertions |                 7 |                 0 |
+  |              assertions |                  7 |                 0 |
+Same 6 scenarios with Keycloak-issued tokens: see 7-security.txt

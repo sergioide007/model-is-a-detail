@@ -1,0 +1,44 @@
+# Reactive edge (ADR 0014, STR-1..3), 2026-11-12, dev issuer, fake provider
+
+## ./mvnw verify
+tests 100 failures 0 errors 0 skipped 0 (TransferTimelineTest 6 with StepVerifier, TransferStreamHttpTest 3 over real SSE)
+
+## demo/live.sh request 12000; demo/live.sh stream (Flux, SSE); demo/live.sh reject
+GET /transfers/7a7d10ee-b259-484b-9ba4-67ee459444cd/events as rosa: a Flux, one Server-Sent Event per status change
+  01:20:11  HELD
+  01:20:17  REJECTED
+The stream ended by itself at a final status (REJECTED or SETTLED) or after transfer.follow.max-duration.
+
+## demo/live.sh request 300; demo/live.sh decision (Mono, long poll)
+APPROVED  300 PEN  PE-001 -> PE-002  (answered when screening decided)
+
+# Push: thousands of followers (demo/followers.sh), 2026-11-12, laptop i7-10850H 32 GB, H2, fake provider, dev issuer
+# Each follower holds GET /transfers/{id}/events (SSE, analyst token). The analyst then rejects every held transfer;
+# latency = reject sent -> REJECTED event received by the follower. Reconciliation (15 s) is far slower than the push.
+
+## In-memory feed (Sinks.Many), demo/run-app.sh fake
+held transfers ready: 20/20
+followers connected: 5000/5000 in 12022 ms, errors: 0
+REJECTED delivered: 5000/5000; streams closed by the server: 5000
+push latency ms (reject sent -> event received): p50 86  p95 135  p99 156  max 159
+(an earlier run showed 2 failed connections: the first SSE event was sent from another thread while
+ the request thread committed headers; fixed by emitting the first event synchronously, then rerun above)
+
+## Redis pub/sub feed, demo/run-app.sh fake --storage.transfer-feed=redis
+held transfers ready: 20/20
+followers connected: 5000/5000 in 12473 ms, errors: 0
+REJECTED delivered: 5000/5000; streams closed by the server: 5000
+push latency ms (reject sent -> event received): p50 125  p95 184  p99 240  max 263
+redis-cli pubsub numsub transfers.status-changed -> 1 (one subscription per instance, not per client)
+
+## Redis, 10 000 followers, server.tomcat.max-connections=20000, --transfer.follow.max-duration=5m
+held transfers ready: 40/40
+followers connected: 10000/10000 in 23583 ms, errors: 0
+REJECTED delivered: 10000/10000; streams closed by the server: 10000
+push latency ms (reject sent -> event received): p50 127  p95 198  p99 230  max 243
+(first attempt with Tomcat defaults: 1 708 ECONNREFUSED above 8 192 connections, and 1 174 streams closed
+ by the 2-minute cap before the reject because connecting took 121 s; both limits are now explicit)
+
+## Database reads, same 10 000 followers
+polling every 250 ms (before):       ~40 000 reads/s
+push + reconciliation every 15 s:    ~667 reads/s, plus one read per change per instance

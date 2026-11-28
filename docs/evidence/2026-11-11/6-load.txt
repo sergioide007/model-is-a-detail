@@ -1,0 +1,16 @@
+71k requests in 20.23s, 33.3 MB read
+681 errors (0 timeouts)
+{
+  "requests": 70626,
+  "rps": 3531.55,
+  "non2xx": 0,
+  "errors": 681,
+  "latencyMs": {
+    "p50": 72,
+    "p90": 113,
+    "p99": 156,
+    "max": 1660
+  }
+}
+After the load
+{"spentUsd":0.02242000,"budgetUsd":20,"calls":340}

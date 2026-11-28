@@ -1,0 +1,7 @@
+Pattern: Rosa Quispe|Ferreteria El Tornillo|Luis Mamani|PE-00[0-9]|nvapi-|AIza|sk-ant-|You screen bank transfers
+    0 matches  e2e-broken-contract.log
+    0 matches  e2e-budget-spent.log
+    0 matches  e2e-fallback-chain.log
+    0 matches  e2e-happy-and-rules.log
+    0 matches  e2e-model-flags-it.log
+    0 matches  e2e-provider-down.log

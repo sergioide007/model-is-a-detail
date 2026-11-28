@@ -1,0 +1,12 @@
+# Publishes the API only. The management port (probes, metrics) stays inside the pod network.
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-is-a-detail
+spec:
+  selector:
+    app: model-is-a-detail
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,24 @@
+# Scales on CPU, not memory: a JVM keeps the heap it committed, so memory does not fall when load does.
+# More pods raise intake. They do not raise screening much: every pod claims the same oldest RECEIVED
+# transfers and the losers retry (ADR 0015), and all pods share the model provider's rate limit.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: model-is-a-detail
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: model-is-a-detail
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300

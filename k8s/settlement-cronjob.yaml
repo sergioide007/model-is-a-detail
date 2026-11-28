@@ -1,0 +1,53 @@
+# The settlement runs once per cluster. In the pods the scheduled job is off (kubernetes profile:
+# transfer.settlement-cron "-"); with three replicas it would run three times and the chunks would
+# collide. The job authenticates as the confidential client settlement-job (role operations).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: model-is-a-detail-settlement
+spec:
+  schedule: "0 23 * * *"
+  timeZone: America/Lima
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: settle
+              image: curlimages/curl:8.11.1
+              env:
+                - name: SETTLEMENT_TOKEN_URL
+                  valueFrom:
+                    configMapKeyRef:
+                      name: model-is-a-detail
+                      key: SETTLEMENT_TOKEN_URL
+                - name: SETTLEMENT_CLIENT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: model-is-a-detail-secrets
+                      key: SETTLEMENT_CLIENT_SECRET
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  token=$(curl -sf -d grant_type=client_credentials -d client_id=settlement-job \
+                    --data-urlencode "client_secret=$SETTLEMENT_CLIENT_SECRET" "$SETTLEMENT_TOKEN_URL" \
+                    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+                  curl -sf -X POST -H "Authorization: Bearer $token" http://model-is-a-detail/settlements
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
