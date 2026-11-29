@@ -505,6 +505,20 @@ Modelos de arquitectura predictiva conjunta o espacio latente (**JEV / JEPA**), 
 Model ids (see `java/src/main/resources/application.yml`) and SDK signatures are **ephemeral**.
 The pattern — port + adapter — is what is stable. Verify the current provider SDK before deploying.
 
+## Companion frontend / Frontend asociado (`model-is-a-detail-fe`)
+
+Companion frontend repository: [`sergioide007/model-is-a-detail-fe`](https://github.com/sergioide007/model-is-a-detail-fe/) (**React**, **TypeScript**, **Vite**, and **Playwright** end-to-end tests).
+
+### Boundary Between Backend (`model-is-a-detail`) and Frontend (`model-is-a-detail-fe`)
+
+- **Core and rules in the backend (`model-is-a-detail`)**: concentrates the domain, deterministic orchestration/rules, integration with models/agents behind ports, and final authority over operations, business validations, and states.
+- **Presentation and preventative validation in the frontend (`model-is-a-detail-fe`)**: handles data capture, early UI validations, visual state mapping, and consumption of the contracts exposed by the backend through a typed API layer.
+
+### Frontera entre Backend (`model-is-a-detail`) y Frontend (`model-is-a-detail-fe`)
+
+- **Núcleo y reglas en el backend (`model-is-a-detail`)**: concentra el dominio, la orquestación/reglas deterministas, la integración con modelos/agentes detrás de puertos y la autoridad final sobre operaciones, validaciones de negocio y estados.
+- **Presentación y validación preventiva en el frontend (`model-is-a-detail-fe`)**: gestiona la captura de datos, validaciones tempranas de interfaz, mapeo visual de estados y consumo de los contratos expuestos por el backend mediante una capa API tipada.
+
 ## License
 
 MIT © Sergio Perez Ruiz. See [LICENSE](LICENSE).
